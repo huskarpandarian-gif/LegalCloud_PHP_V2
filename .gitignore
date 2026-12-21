@@ -1,0 +1,88 @@
+.env*
+**/vendor/
+**/node_modules/
+**/bootstrap/cache/*.php
+**/storage/logs/*
+**/dist/
+*.log
+
+# Archivos de configuracion privada
+.env
+.env.*
+!.env.example
+!.env.split.example
+
+# Credenciales y certificados
+*.pem
+*.key
+*.p12
+*.pfx
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Dependencias
+**/vendor/
+**/node_modules/
+
+# Laravel
+**/bootstrap/cache/*.php
+**/storage/logs/*
+**/storage/framework/cache/*
+**/storage/framework/sessions/*
+**/storage/framework/views/*
+
+# Compilados
+**/dist/
+**/build/
+
+# Archivos temporales y respaldos
+*.zip
+*.rar
+*.7z
+*.bak
+*.log
+*.dump
+*.backup
+CorreccionInvitaciones/
+prueba_escritura.txt
+
+# Editores
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Configuraciones privadas
+.env
+.env.*
+!.env.example
+!.env.split.example
+
+# Firebase
+frontend/firebase-applet-config.json
+auth-service/app/firebase.json
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Dependencias
+**/vendor/
+**/node_modules/
+
+# Compilaciones
+**/dist/
+**/build/
+
+# Respaldos y credenciales
+*.backup
+*.dump
+*.bak
+*.zip
+*.rar
+*.pem
+*.key
+*.pfx
+*.log
+
+# Directorios necesarios para Docker
+!**/storage/framework/cache/data/
+!**/storage/**/.gitkeep

@@ -1,0 +1,86 @@
+services:
+  auth-service:
+    build: ./auth-service
+    environment:
+      PORT: 4001
+      LC_GMAIL_USER: ${LC_GMAIL_USER:-}
+      LC_GMAIL_APP_PASSWORD: ${LC_GMAIL_APP_PASSWORD:-}
+      LC_INVITE_URL: ${LC_INVITE_URL:-http://localhost:3000}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      SUPERADMIN_NAME: ${SUPERADMIN_NAME:-Administrador}
+      SQL_HOST: ${LC_DOCKER_HOST:-host.docker.internal}
+      SQL_PORT: ${LC_DOCKER_PORT:-5432}
+      AUTH_SQL_USER: ${AUTH_SQL_USER:?Falta .env.split}
+      AUTH_SQL_PASSWORD: ${AUTH_SQL_PASSWORD:?Falta .env.split}
+      AUTH_SQL_DB_NAME: ${AUTH_SQL_DB_NAME:?Falta .env.split}
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-}
+      AUTH_SERVICE_URL: http://auth-service:4001
+      DOCUMENTS_SERVICE_URL: http://documents-service:4002
+      AUTH_INTERNAL_KEY: ${AUTH_INTERNAL_KEY:?Ejecuta npm run claves}
+      DOCUMENTS_INTERNAL_KEY: ${DOCUMENTS_INTERNAL_KEY:?Ejecuta npm run claves}
+      AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:?Ejecuta npm run claves}
+    expose:
+      - "4001"
+
+  documents-service:
+    build: ./documents-service
+    environment:
+      PORT: 4002
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      SQL_HOST: ${LC_DOCKER_HOST:-host.docker.internal}
+      SQL_PORT: ${LC_DOCKER_PORT:-5432}
+      DOCUMENTS_SQL_USER: ${DOCUMENTS_SQL_USER:?Falta .env.split}
+      DOCUMENTS_SQL_PASSWORD: ${DOCUMENTS_SQL_PASSWORD:?Falta .env.split}
+      DOCUMENTS_SQL_DB_NAME: ${DOCUMENTS_SQL_DB_NAME:?Falta .env.split}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AUTH_SERVICE_URL: http://auth-service:4001
+      DOCUMENTS_SERVICE_URL: http://documents-service:4002
+      AUTH_INTERNAL_KEY: ${AUTH_INTERNAL_KEY:?Ejecuta npm run claves}
+      DOCUMENTS_INTERNAL_KEY: ${DOCUMENTS_INTERNAL_KEY:?Ejecuta npm run claves}
+      AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:?Ejecuta npm run claves}
+      LEGALCLOUD_LLM_ENABLED: ${LEGALCLOUD_LLM_ENABLED:-true}
+    expose:
+      - "4002"
+
+  ai-service:
+    build: ./ai-service
+    environment:
+      PORT: 4003
+      SQL_HOST: ${LC_DOCKER_HOST:-host.docker.internal}
+      SQL_PORT: ${LC_DOCKER_PORT:-5432}
+      AI_SQL_USER: ${AI_SQL_USER:?Falta .env.split}
+      AI_SQL_PASSWORD: ${AI_SQL_PASSWORD:?Falta .env.split}
+      AI_SQL_DB_NAME: ${AI_SQL_DB_NAME:?Falta .env.split}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      AUTH_SERVICE_URL: http://auth-service:4001
+      DOCUMENTS_SERVICE_URL: http://documents-service:4002
+      AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:?Ejecuta npm run claves}
+      LEGALCLOUD_LLM_ENABLED: ${LEGALCLOUD_LLM_ENABLED:-true}
+    expose:
+      - "4003"
+
+  frontend:
+    build: ./frontend
+    environment:
+      PORT: 5173
+      LC_BIND: 0.0.0.0
+    expose: ["5173"]
+
+  gateway:
+    build: ./api-gateway
+    environment:
+      PORT: 3000
+      FRONTEND_SERVICE_URL: http://frontend:5173
+      AUTH_SERVICE_URL: http://auth-service:4001
+      DOCUMENTS_SERVICE_URL: http://documents-service:4002
+      AI_SERVICE_URL: http://ai-service:4003
+    ports:
+      - "127.0.0.1:${LC_GATEWAY_PORT:-3000}:3000"
+    depends_on:
+      - frontend
+      - auth-service
+      - documents-service
+      - ai-service

@@ -1,0 +1,7 @@
+{"name":"legalcloud/auth-service","require":{"php":"8.3.36","laravel/framework":"^12.0"},"autoload":{"psr-4":{"App\\":"app/"}},
+    "config": {
+        "platform": {
+            "php": "8.3.36"
+        }
+    }
+}
