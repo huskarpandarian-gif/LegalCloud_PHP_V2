@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Ejecuta preparar.ps1}
+      AUTH_SQL_PASSWORD: ${AUTH_SQL_PASSWORD:?}
+      DOCUMENTS_SQL_PASSWORD: ${DOCUMENTS_SQL_PASSWORD:?}
+      AI_SQL_PASSWORD: ${AI_SQL_PASSWORD:?}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+      - ./auth-service/schema/001_init.sql:/setup/auth-001_init.sql:ro
+      - ./auth-service/invitations.sql:/setup/auth-invitations.sql:ro
+      - ./auth-service/accounts.sql:/setup/auth-accounts.sql:ro
+      - ./auth-service/auth-p3.sql:/setup/auth-auth-p3.sql:ro
+      - ./documents-service/schema/001_init.sql:/setup/documents-001_init.sql:ro
+      - ./ai-service/schema/001_init.sql:/setup/ai-001_init.sql:ro
+  auth-service:
+    depends_on:
+      db:
+        condition: service_healthy
+  documents-service:
+    depends_on:
+      db:
+        condition: service_healthy
+  ai-service:
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  pgdata:

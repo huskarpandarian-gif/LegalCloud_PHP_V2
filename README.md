@@ -1,299 +1,165 @@
-# LegalCloud PHP v2
+# LegalCloud PHP V2
 
-**Si ya usabas la versión con invitaciones, sigue [ACTUALIZAR-V2.md](ACTUALIZAR-V2.md) antes de arrancar.** Para cuentas y roles consulta [INVITACIONES.md](INVITACIONES.md).
+Aplicación multiempresa para organizar expedientes jurídicos, almacenar versiones de documentos y consultar su contenido. Una persona puede pertenecer a varias empresas con un rol diferente en cada una.
 
-Aplicación multiempresa para gestionar expedientes jurídicos, documentos y versiones, buscar contenido y consultar un asistente de IA. Cada organización administra sus miembros, roles e invitaciones.
+Esta guía levanta un entorno **local de desarrollo** en Windows con PowerShell, Docker Desktop y bases vacías. El registro con contraseña funciona sin configurar Google, correo saliente ni servicios de IA. Usa datos ficticios.
 
-**Guía de desarrollo local para Windows, PowerShell, Docker Desktop y PostgreSQL 16.** La aplicación se abre en [localhost:3000](http://localhost:3000). Para probar con correo y contraseña puedes empezar sin Gmail, Gemini ni Stripe. Usa datos ficticios.
+## 1. Antes de empezar
 
-[Instalación](#1-preparar-el-equipo) · [Bases de datos](#3-preparar-postgresql) · [Configuración](#4-crear-la-configuración-local) · [Arranque](#5-arrancar-y-comprobar) · [Integraciones](#7-integraciones) · [Problemas frecuentes](#9-problemas-frecuentes)
+Instala [Git para Windows](https://git-scm.com/download/win) y [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/). Activa el motor de contenedores Linux con WSL 2 y espera a que Docker esté en ejecución. Usa una versión reciente de Docker Compose v2 compatible con varios archivos de entorno. La primera compilación requiere internet para descargar imágenes y dependencias.
 
-## 1. Preparar el equipo
-
-- [Git para Windows](https://git-scm.com/download/win) y acceso al repositorio. En repositorios privados acepta la invitación de GitHub antes de clonar.
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) con contenedores Linux y Compose v2 o posterior. Inícialo y espera a que el motor esté disponible.
-- [PostgreSQL para Windows](https://www.postgresql.org/download/windows/) con pgAdmin 4. Conserva la contraseña del administrador local de PostgreSQL. Esta guía usa el puerto 5432.
-- PowerShell y un navegador actualizado. La primera construcción necesita Internet. Docker instala PHP 8.3.36, Composer, Node.js para compilar React y las herramientas de PDF dentro de las imágenes.
-
-Abre PowerShell en la carpeta donde quieras guardar el proyecto. Comprueba que Docker muestre Client y Server.
+Abre PowerShell y comprueba las herramientas.
 
 ```powershell
 git --version
 docker version
 docker compose version
-Test-NetConnection localhost -Port 5432
 ```
 
-## 2. Obtener el código
+La salida de Docker debe incluir cliente y servidor. El puerto local 3000 debe estar libre. Docker instala PHP 8.3.36, Composer, Node.js 24, PostgreSQL 16 y las herramientas OCR dentro de los contenedores.
+
+## 2. Clonar y preparar la configuración
 
 ```powershell
-git clone https://github.com/huskarpandarian-gif/LegalCloud_PHP.git
-Set-Location .\LegalCloud_PHP
-Test-Path .\docker-compose.yml
+git clone https://github.com/huskarpandarian-gif/LegalCloud_PHP_V2.git
+Set-Location .\LegalCloud_PHP_V2
+Get-Content .\preparar.ps1
 ```
 
-El último comando debe devolver `True`. Si ya tienes una copia, abre la terminal en la carpeta que contiene `docker-compose.yml`. Ejecuta todos los bloques de PowerShell desde esa raíz.
-
-Git omite directorios vacíos. Crea los que Laravel necesita antes de construir las imágenes. Puedes repetir este paso después de clonar.
+Revisa el script y ejecútalo una sola vez desde la raíz del clon.
 
 ```powershell
-foreach ($servicio in 'auth-service','documents-service','ai-service','api-gateway') {
-    foreach ($dir in 'bootstrap/cache','storage/logs','storage/framework/cache/data','storage/framework/sessions','storage/framework/views') {
-        New-Item -ItemType Directory -Force -Path "$servicio/$dir" | Out-Null
-    }
-}
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\preparar.ps1
+git status --short
 ```
 
-## 3. Preparar PostgreSQL
+El permiso de ejecución se aplica a ese proceso. El script se detiene si encuentra archivos de configuración previos. Genera cuatro archivos locales que Git debe ignorar.
 
-Compose levanta cinco servicios. PostgreSQL corre en Windows, fuera de Compose. La clonación no incluye usuarios registrados, empresas, documentos ni una copia de los datos del equipo original.
+| Archivo | Finalidad |
+|---|---|
+| `.env` | Puerto, conexión a Docker y servicios opcionales |
+| `.env.split` | Contraseñas aleatorias para PostgreSQL y claves internas independientes |
+| `frontend/firebase-applet-config.json` | Configuración web de demostración para compilar la interfaz |
+| `auth-service/app/firebase.json` | Configuración de demostración del servicio de autenticación |
 
-### Instalación nueva con bases vacías
+Guarda las credenciales de forma privada. Si pierdes el archivo de contraseñas, generarlo otra vez no cambia las claves del volumen existente.
 
-En pgAdmin conecta al servidor local como administrador. Para cada fila crea primero un rol en **Login/Group Roles → Create → Login/Group Role**. Activa **Can login**, asigna una contraseña distinta y conserva desactivados los permisos de superusuario y creación de roles. Luego usa **Databases → Create → Database** y selecciona el rol correspondiente como propietario.
+## 3. Iniciar LegalCloud
 
-| Base de datos | Rol propietario para desarrollo | Archivo inicial |
-|---|---|---|
-| legalcloud_auth | lc_auth | `auth-service/schema/001_init.sql` |
-| legalcloud_documents | lc_documents | `documents-service/schema/001_init.sql` |
-| legalcloud_ai | lc_ai | `ai-service/schema/001_init.sql` |
-
-1. Abre **Query Tool** en cada base. Verifica la conexión con `SELECT current_database(), current_user;`.
-2. Ejecuta los scripts con el rol propietario. Si estás conectado como administrador, ejecuta antes en esa pestaña `SET ROLE lc_auth;`, `SET ROLE lc_documents;` o `SET ROLE lc_ai;` según la fila. Confirma el cambio con `SELECT current_user;`. Así las tablas pertenecerán al usuario de la aplicación.
-3. En esa misma sesión abre el archivo de la fila y ejecuta el contenido completo con F5. Revisa **Messages** antes de continuar. Repite para las tres bases. Cada esquema inicial se ejecuta una sola vez.
-4. En **legalcloud_auth**, como `lc_auth`, ejecuta también `auth-service/invitations.sql` completo. Debe terminar con `COMMIT`. Este paso crea el historial de invitaciones y modifica los índices de usuarios para los perfiles por organización.
-5. A continuación ejecuta `auth-service/accounts.sql` completo en legalcloud_auth como propietario. Se aplica una sola vez, después de invitations.sql.
-6. Comprueba las tablas en cada base con la siguiente consulta SQL.
-
-```sql
-SELECT current_database() AS base, tablename AS tabla, tableowner AS propietario
-FROM pg_tables
-WHERE schemaname = 'public'
-ORDER BY tablename;
-```
-
-Para el modo sin Docker restringe también CONNECT por base a su propio rol de servicio. El comando de comprobación rechaza roles con acceso a otras bases.
-
-En una instalación limpia se esperan 11 tablas en auth, 7 en documents y 2 en ai. En auth debe aparecer `organization_invitations`. Cierra las pestañas de administración al terminar.
-
-### Instalación con datos existentes
-
-Haz un respaldo de las tres bases y verifica el esquema antes de actualizar. Omite los archivos `001_init.sql` en bases ya inicializadas. Si faltan las invitaciones, consulta [INVITACIONES.md](INVITACIONES.md) antes de aplicar la migración. Esta bloquea temporalmente `users`. Detén la actividad, usa el propietario de la tabla y, si falla la transacción, ejecuta `ROLLBACK;` e investiga el error. Conserva los archivos de entorno existentes.
-
-## 4. Crear la configuración local
-
-En una copia nueva, ejecuta una vez este bloque. Genera tres claves internas distintas con números aleatorios seguros. El bloque se detiene si ya existe cualquiera de los dos archivos. Si recibiste una configuración por un canal seguro, revisa los nombres y puertos en lugar de regenerarla.
+Desde la raíz del proyecto define estos argumentos. Repite la primera línea cada vez que abras otra terminal. PowerShell expande `@lc` al ejecutar cada comando.
 
 ```powershell
-& {
-    $ErrorActionPreference = 'Stop'
-    if ((Test-Path .\.env) -or (Test-Path .\.env.split)) {
-        throw 'Ya existe una configuracion. Revisa ambos archivos manualmente.'
-    }
-    function New-LegalCloudInternalKey {
-        $bytes = New-Object byte[] 32
-        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-        try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-        [BitConverter]::ToString($bytes).Replace('-', '')
-    }
-    @"
-APP_URL=http://localhost:3000
-LC_GATEWAY_PORT=3000
-LC_DOCKER_HOST=host.docker.internal
-LC_DOCKER_PORT=5432
-AUTH_INTERNAL_KEY=$(New-LegalCloudInternalKey)
-DOCUMENTS_INTERNAL_KEY=$(New-LegalCloudInternalKey)
-AI_INTERNAL_KEY=$(New-LegalCloudInternalKey)
-LEGALCLOUD_LLM_ENABLED=false
-GEMINI_API_KEY=
-SUPERADMIN_NAME=Administrador
-SUPERADMIN_EMAIL=
-SUPERADMIN_PASSWORD=
-STRIPE_SECRET_KEY=
-"@ | Set-Content .\.env -Encoding ASCII
-    @'
-AUTH_SQL_DB_NAME=legalcloud_auth
-AUTH_SQL_USER=lc_auth
-AUTH_SQL_PASSWORD=CAMBIAR_AUTH
-DOCUMENTS_SQL_DB_NAME=legalcloud_documents
-DOCUMENTS_SQL_USER=lc_documents
-DOCUMENTS_SQL_PASSWORD=CAMBIAR_DOCUMENTS
-AI_SQL_DB_NAME=legalcloud_ai
-AI_SQL_USER=lc_ai
-AI_SQL_PASSWORD=CAMBIAR_AI
-LC_GMAIL_USER=
-LC_GMAIL_APP_PASSWORD=
-LC_INVITE_URL=http://localhost:3000
-'@ | Set-Content .\.env.split -Encoding ASCII
-}
+$lc = @('-p','legalcloud-v2-local','--env-file','.env','--env-file','.env.split','-f','docker-compose.yml','-f','compose.local.yml')
+docker compose @lc config --quiet
+docker compose @lc up -d --build
+docker compose @lc ps
 ```
 
-Abre el archivo de conexiones.
-
-```powershell
-notepad .\.env.split
-```
-
-Reemplaza los tres valores `CAMBIAR_...` con las contraseñas de los roles del paso 3. Para valores con `$`, espacios o `#`, usa comillas simples alrededor del valor en Compose. Guarda sin añadir la extensión .txt. Si PostgreSQL usa otro puerto, cambia `LC_DOCKER_PORT` en `.env`.
-
-```powershell
-git check-ignore -v .env .env.split
-git ls-files -- .env .env.split
-```
-
-El primer comando debe mostrar ambas exclusiones y el segundo debe quedar vacío. Nunca subas estos archivos, claves privadas, respaldos de bases ni documentos de clientes. Evita compartir la salida completa de `docker compose config` porque puede revelar contraseñas.
-
-## 5. Arrancar y comprobar
-
-```powershell
-docker compose --env-file .env --env-file .env.split config --quiet
-```
-
-Si termina sin errores, construye y levanta los servicios.
-
-```powershell
-docker compose --env-file .env --env-file .env.split up -d --build
-docker compose --env-file .env --env-file .env.split ps
-```
-
-Espera unos segundos y consulta el gateway.
+Si la validación falla, corrige el error antes de iniciar. Espera a que la base figure como saludable y los seis contenedores estén en ejecución. Comprueba los servicios.
 
 ```powershell
 Invoke-RestMethod http://localhost:3000/api/health | ConvertTo-Json -Depth 5
 Start-Process 'http://localhost:3000'
 ```
 
-Se espera `ok: true` y cinco valores `true` en `available`. Esta prueba comprueba disponibilidad. Para verificar escritura, permisos y lectura de datos completa también el paso 6. No se requiere un archivo comprobar.php.
+Busca `ok = true` y los cinco servicios disponibles en `available`. El indicador de salud no comprueba el envío de correo, las credenciales externas ni un ciclo de OCR completo.
 
-| Servicio | Puerto | Función |
+## 4. Primera prueba
+
+1. En [LegalCloud](http://localhost:3000) elige **Crear cuenta gratis**. Registra una empresa de prueba con tu correo, nombre y una contraseña exclusiva de al menos 12 caracteres. Si aparece el inicio de sesión, entra con esos datos.
+2. Crea un expediente y carga un PDF pequeño con texto seleccionable. Comprueba que aparece en Documentos y que se conserva tras recargar.
+3. Abre otra sesión en un perfil independiente y crea otra organización con otro correo. Confirma que sus expedientes están separados.
+4. Para probar invitaciones, configura el correo saliente del apartado 6. Desde **Usuarios y roles** invita al segundo usuario a la primera empresa. Acepta el enlace con la cuenta invitada y comprueba el selector de empresas. Una persona que ya pertenece a esa misma empresa se administra desde su fila.
+5. Suspende solo la membresía de prueba y comprueba que el usuario conserva acceso a su otra empresa. Reactívala y revisa que recupera su rol anterior.
+
+El plan gratuito limita las funciones disponibles. Por ejemplo, no incluye el permiso `documents.process`. Para probar el procesamiento manual usa una cuenta con plan y rol habilitados. Usa únicamente datos simulados en el flujo de facturación de prueba.
+
+## 5. Arquitectura y datos
+
+| Servicio | Puerto interno | Función |
 |---|---:|---|
-| gateway (api-gateway) | 3000 | Entrada web y API, único puerto publicado en 127.0.0.1 |
-| frontend | 5173 | Interfaz React y Tailwind compilada |
-| auth-service | 4001 | Organizaciones, sesiones, usuarios, roles, invitaciones y auditoría |
-| documents-service | 4002 | Expedientes, documentos, versiones, búsqueda y procesamiento |
-| ai-service | 4003 | Conversaciones, mensajes y consultas al asistente |
+| gateway | 3000 | Entrada HTTP en 127.0.0.1 y enrutamiento |
+| frontend | 5173 | Interfaz React, TypeScript y Vite |
+| auth-service | 4001 | Cuentas, sesiones, empresas, roles e invitaciones |
+| documents-service | 4002 | Expedientes, documentos, versiones y OCR |
+| ai-service | 4003 | Conversaciones y asistente |
+| db | 5432 | PostgreSQL 16 privado en la red de Compose |
 
-## 6. Primera sesión y pruebas funcionales
+El archivo `compose.local.yml` añade PostgreSQL y el volumen persistente `pgdata`. Al crear el volumen por primera vez, `infra/init.sql` crea tres roles de aplicación y ejecuta los scripts en el orden indicado.
 
-1. Abre [LegalCloud](http://localhost:3000), selecciona **Crear cuenta gratis** y registra una organización de prueba con una dirección que controles. Para probar después el acceso con Google utiliza otra dirección.
-2. Crea un expediente y carga un PDF de prueba con texto seleccionable. Actualiza la página y comprueba que puedes volver a abrirlo.
-3. Como administrador entra en **Usuarios y roles**. El historial aparece debajo de la tabla de usuarios. Al navegar a Categorías o Procesamiento debe desaparecer.
-4. En otro perfil del navegador registra una segunda organización. Comprueba que no muestra expedientes, documentos, conversaciones ni invitaciones de la primera.
-5. Con Gmail y Firebase configurados, invita a una cuenta de prueba. Comprueba la aceptación y el rol asignado. Otro administrador solo debe ver las invitaciones que él envió en su organización. Un consultor no debe poder gestionarlas.
-6. Sin sesión, las rutas `/api/v1/auth/me`, `/api/v1/expedientes` y `/api/v1/conversaciones` deben responder 401. El gateway debe responder 404 en `/api/v1/internal/context`.
+| Base | Rol | Scripts dentro del servicio |
+|---|---|---|
+| legalcloud_auth_v2 | lc_auth | auth-service/schema/001_init.sql → invitations.sql → accounts.sql → auth-p3.sql |
+| legalcloud_documents_v2 | lc_documents | documents-service/schema/001_init.sql |
+| legalcloud_ai_v2 | lc_ai | ai-service/schema/001_init.sql |
 
-## 7. Integraciones
+El último script de autenticación incorpora `accounts.password_origin`. Los registros anteriores pueden aparecer con origen `unknown`. Conserva una copia de seguridad antes de migrar bases existentes. El arranque automático inicializa únicamente volúmenes nuevos.
 
-### Google y Firebase Authentication
-
-Para usar Google, verifica que los dos archivos de configuración web se refieran al mismo proyecto.
+**Si ya tienes una V2 operativa con PostgreSQL en Windows**, conserva su configuración y respaldos. Para continuar con esas bases usa el archivo base con `LC_DOCKER_HOST=host.docker.internal`, el puerto de tu servidor y las credenciales existentes. Omite el archivo local de Compose y el script de preparación. Comprueba primero que el esquema esté actualizado y que ambos JSON de Firebase existan. No vuelvas a ejecutar la inicialización sobre datos en uso.
 
 ```powershell
-(Get-Content .\frontend\firebase-applet-config.json -Raw | ConvertFrom-Json).projectId
-(Get-Content .\auth-service\app\firebase.json -Raw | ConvertFrom-Json).projectId
+docker compose --env-file .env --env-file .env.split -f docker-compose.yml config --quiet
+docker compose --env-file .env --env-file .env.split -f docker-compose.yml up -d --build
 ```
 
-En [Firebase Console](https://console.firebase.google.com/) registra una aplicación web si necesitas tu propio entorno. En **Authentication → Método de acceso** habilita Google y configura el correo de soporte. En **Configuración → Dominios autorizados** incluye `localhost` sin protocolo ni puerto.
+Los siguientes apartados usan los argumentos `@lc` del entorno local del paso 3.
 
-Si cambias de proyecto, copia la configuración web en ambos JSON con las propiedades `apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId` y `appId`. Usa JSON válido, sin el código JavaScript del SDK. Nunca guardes una clave privada de cuenta de servicio en estos archivos. Reconstruye frontend y auth-service después del cambio.
+## 6. Integraciones opcionales
 
-### Invitaciones por Gmail SMTP
+### Google y Firebase
 
-Activa la verificación en dos pasos en la cuenta remitente. Genera una [contraseña de aplicación](https://myaccount.google.com/apppasswords) si tu organización lo permite. Edita las líneas existentes de `.env.split`.
+Crea una aplicación web en [Firebase](https://console.firebase.google.com/), activa Google en Authentication y autoriza el dominio `localhost`. Sustituye el contenido de los dos JSON de demostración por la configuración web del mismo proyecto en JSON válido, con `apiKey`, `authDomain`, `projectId` y `appId`. Nunca uses una clave privada de cuenta de servicio en el frontend. Reconstruye ambos servicios.
 
-| Variable | Valor |
+```powershell
+docker compose @lc up -d --build frontend auth-service
+```
+
+Quien acepta con Google puede crear más adelante una contraseña de LegalCloud desde Seguridad. Quien se registra con contraseña puede vincular Google desde allí. La contraseña de Google se introduce exclusivamente en la página oficial de Google.
+
+### Invitaciones por correo
+
+Activa la verificación en dos pasos del remitente y genera una [contraseña de aplicación](https://myaccount.google.com/apppasswords) si tu organización lo permite. En `.env` completa `LC_GMAIL_USER` y `LC_GMAIL_APP_PASSWORD` sin espacios. El envío usa SMTP de Gmail por el puerto 465. Las invitaciones duran 48 horas. La dirección de `LC_INVITE_URL` debe ser accesible desde el navegador del destinatario. Un enlace a localhost funciona en el mismo equipo.
+
+### OCR, asistente y pagos
+
+- El contenedor de documentos instala Poppler, Tesseract con español y Pillow. El trabajador `documents-service/ocr-worker.php` atiende trabajos pendientes. Revisa la lógica en `documents-service/app/Ocr.php`. Para probar usa una página escaneada legible y contrasta nombres, fechas y números con el original.
+- Para habilitar Gemini configura `GEMINI_API_KEY`, `LEGALCLOUD_LLM_ENABLED=true` y un `GEMINI_MODEL` disponible en tu cuenta. El contenido puede enviarse a un servicio externo. Verifica autorización, privacidad y costes antes de habilitarlo.
+- Deja `STRIPE_SECRET_KEY` vacía para pruebas locales simuladas. Para integrar Stripe utiliza exclusivamente credenciales de prueba durante el desarrollo.
+
+Aplica cambios de entorno recreando los servicios afectados.
+
+```powershell
+docker compose @lc up -d auth-service documents-service ai-service
+```
+
+## 7. Operación y diagnóstico
+
+```powershell
+# Consultar registros recientes
+docker compose @lc logs --tail 80 db gateway auth-service documents-service
+# Verificar los idiomas disponibles para OCR
+docker compose @lc exec documents-service tesseract --list-langs
+# Comprobar la estructura de cuentas
+docker compose @lc exec db psql -U lc_auth -d legalcloud_auth_v2 -c '\d public.accounts'
+# Detener y reanudar conservando los contenedores
+docker compose @lc stop
+docker compose @lc start
+```
+
+Para aplicar cambios de código usa `docker compose @lc up -d --build`. Para retirar los contenedores y conservar el volumen usa `docker compose @lc down`. **Añadir -v elimina el volumen y sus bases de datos.**
+
+| Síntoma | Qué comprobar |
 |---|---|
-| LC_GMAIL_USER | Dirección Gmail del remitente |
-| LC_GMAIL_APP_PASSWORD | Contraseña de aplicación de 16 caracteres sin espacios |
-| LC_INVITE_URL | Origen de la web, por ejemplo http://localhost:3000 |
+| Docker no responde | Inicia Docker Desktop y revisa el motor Linux y WSL 2. |
+| Puerto 3000 ocupado | Cambia LC_GATEWAY_PORT a 3001 y ajusta APP_URL y LC_INVITE_URL en .env. Vuelve a ejecutar up y abre http://localhost:3001. |
+| Falta una variable | Comprueba la carpeta actual, ambos archivos de entorno y la definición de $lc. Usa config --quiet para evitar imprimir secretos. |
+| Error de autenticación SQL | Comprueba que .env.split corresponde al volumen original. Consulta los registros de db antes de modificar datos. |
+| Falla el primer inicio SQL | Revisa el primer error de db. El inicializador no repite los scripts en un volumen parcialmente creado. Conserva el volumen y prueba con otro nombre de proyecto y puerto libre. |
+| El navegador muestra una versión antigua | Reconstruye frontend y recarga con Ctrl+F5. |
+| Google no abre o falla | Comprueba las ventanas emergentes, los dominios autorizados y ambos JSON. La configuración inicial solo permite probar el acceso con contraseña. |
+| No llega la invitación | Verifica el remitente, la contraseña de aplicación, el puerto 465 y la carpeta de correo no deseado. |
+| OCR pendiente | Revisa los registros de documents-service, el idioma spa y los permisos del usuario. |
 
-Se usa TLS en smtp.gmail.com, puerto 465. Recrea auth-service tras guardar. El destinatario acepta con sus credenciales de LegalCloud o con Google según los métodos vinculados. Consulta [INVITACIONES.md](INVITACIONES.md).
+## 8. Seguridad y alcance
 
-**Los enlaces con localhost solo funcionan en el equipo que ejecuta la aplicación.** Para invitar desde otros equipos se necesita un despliegue HTTPS accesible, configurar APP_URL y LC_INVITE_URL y autorizar el dominio en Firebase. Compartir el repositorio permite crear instalaciones independientes.
-
-### Gemini, administración y pagos
-
-- **Gemini**. Configura `GEMINI_API_KEY` y `LEGALCLOUD_LLM_ENABLED=true` en `.env`. Puedes definir `GEMINI_MODEL` con un modelo disponible en tu cuenta. Recrea documents-service y ai-service. La IA y el OCR de imágenes requieren configuración adicional al procesamiento básico de PDF. Revisa costes y privacidad antes de enviar contenido a servicios externos.
-- **Superadministración**. Para administrar la plataforma configura `SUPERADMIN_EMAIL`, `SUPERADMIN_NAME` y una contraseña única de al menos 12 caracteres en `SUPERADMIN_PASSWORD`. Recrea auth-service e inicia sesión con esas credenciales. El primer acceso puede crear el registro en super_admins. Cambiar la variable no restablece una cuenta existente. El administrador de una empresa tiene permisos diferentes.
-- **Stripe**. Deja `STRIPE_SECRET_KEY` vacía para la demostración. Utiliza únicamente datos de prueba durante el desarrollo.
-
-## 8. Operación diaria
-
-Ejecuta cada bloque según la tarea. Para volver a iniciar los servicios con la configuración local usa
-
-```powershell
-docker compose --env-file .env --env-file .env.split up -d
-```
-
-Para detenerlos sin eliminar los contenedores usa
-
-```powershell
-docker compose --env-file .env --env-file .env.split stop
-```
-
-Para revisar los últimos mensajes de los servicios usa
-
-```powershell
-docker compose --env-file .env --env-file .env.split logs --tail 80 gateway auth-service frontend
-```
-
-Para aplicar cambios de Gmail o superadministración usa
-
-```powershell
-docker compose --env-file .env --env-file .env.split up -d --force-recreate --no-deps auth-service
-```
-
-Para aplicar cambios de Gemini usa
-
-```powershell
-docker compose --env-file .env --env-file .env.split up -d --force-recreate --no-deps documents-service ai-service
-```
-
-Para reconstruir después de modificar Firebase, autenticación o interfaz usa
-
-```powershell
-docker compose --env-file .env --env-file .env.split up -d --build --no-deps auth-service frontend
-```
-
-Para obtener una actualización revisa primero `git status`, conserva tus cambios locales y respalda las bases antes de aplicar cambios de esquema. Comprueba las notas de la versión tras descargar el código.
-
-```powershell
-git pull --ff-only
-docker compose --env-file .env --env-file .env.split up -d --build
-```
-
-## 9. Problemas frecuentes
-
-| Síntoma | Qué revisar |
-|---|---|
-| dockerDesktopLinuxEngine o falta Server | Inicia Docker Desktop en modo Linux y espera a que responda docker version. |
-| Falta .env.split o una clave interna | Ejecuta desde la raíz con ambos --env-file. Comprueba que existan las tres claves del paso 4, distintas y de 32 caracteres o más. |
-| Error de construcción en storage o bootstrap/cache | Repite la creación de carpetas del paso 2 y reconstruye. |
-| Connection refused o timeout de PostgreSQL | Comprueba el servicio, puerto, host.docker.internal, listen_addresses, pg_hba.conf y firewall. Autoriza únicamente las conexiones necesarias desde Docker con autenticación. |
-| Password authentication failed | Verifica el rol y la contraseña de la base correspondiente en .env.split. Recrea el servicio. |
-| Permission denied for table | Revisa tableowner en el paso 3. El propietario de la base y el creador de sus tablas pueden ser roles distintos. |
-| relation organization_invitations does not exist | Revisa la migración de invitaciones en legalcloud_auth. |
-| Puerto 3000 ocupado | Detén la instancia anterior o cambia LC_GATEWAY_PORT, APP_URL y LC_INVITE_URL al mismo puerto y vuelve a levantar Compose. |
-| auth/unauthorized-domain | Verifica el dominio autorizado en el proyecto Firebase que usa la interfaz. Abre localhost si autorizaste localhost. |
-| La invitación no llega | Comprueba la contraseña de aplicación, el puerto 465, spam, el estado de entrega y los registros de auth-service. |
-| Sigue apareciendo la interfaz anterior | Reconstruye frontend y recarga con Ctrl + F5. |
-| El repositorio no incluye .env | Es intencional. Genera ambos archivos en el paso 4. |
-
-## 10. Alternativa sin Docker en Windows
-
-Completa los pasos 2 a 4. Instala PHP CLI exactamente 8.3.36, Composer 2, Node.js 24 con npm y Poppler con pdftotext en PATH. Habilita curl, pdo_pgsql, mbstring, openssl, fileinfo, dom, xml, Phar, iconv, tokenizer y zip. Para la conexión local añade SQL_HOST=127.0.0.1 y SQL_PORT=5432 a .env según tu servidor. Detén antes la versión Docker para liberar el puerto.
-
-```powershell
-php --ini
-php -v
-php -m
-.\instalar.ps1
-php legalcloud.php check
-php legalcloud.php
-```
-
-Crea ambos archivos de entorno antes de ejecutar instalar.ps1 para evitar que intente copiarlos desde una carpeta hermana. El lanzador transmite las variables de Gmail a auth-service. Usa Compose para reproducir la configuración SMTP de esta guía. Para recompilar la interfaz local ejecuta `npm.cmd --prefix frontend run build`. Detén el lanzador con Ctrl + C.
-
----
-
-Esta configuración usa servidores de desarrollo y un gateway limitado a la máquina local. Antes de un despliegue real revisa HTTPS, control de acceso, gestión de secretos, copias de seguridad y tratamiento de información jurídica.
+El proyecto usa servidores de desarrollo y un puerto local. Antes de exponerlo a internet, revisa HTTPS, servidores de producción, aislamiento entre organizaciones, gestión de secretos, límites de acceso y restauración de copias. No publiques credenciales, documentos jurídicos, enlaces de invitación, registros con datos personales ni respaldos. Revisa los archivos preparados con `git diff --cached --stat` antes de cada publicación.
