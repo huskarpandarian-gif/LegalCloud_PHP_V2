@@ -193,10 +193,34 @@ function googleButton(form){
     const icon=document.querySelector('[data-google-login] svg');
     if(icon)btn.prepend(icon.cloneNode(true));
 }
+function paintSecurity(panel,status){
+    const button=panel.querySelector('button');
+    const hint=panel.querySelector('p');
+    const slot=panel.querySelector('[data-password-slot]');
+    button.textContent=status.password?'Gestionar Google y métodos de acceso':'Crear contraseña';
+    hint.textContent=!status.password?'Accedes con Google. Puedes crear una contraseña personal confirmando tu identidad con Google.':
+        status.google?'Google y contraseña activos.':'También puedes vincular Google para acceder con tu misma cuenta.';
+    if(!status.password)slot.replaceChildren();
+    else if(!slot.firstElementChild)slot.append(panel.querySelector('template').content.cloneNode(true));
+}
+
+export async function loadSecurity(){
+    const panel=document.querySelector('[data-security-panel]');
+    if(!panel)return;
+    try{
+        const status=await send('/auth/security');
+        if(panel.isConnected)paintSecurity(panel,status);
+    }catch{
+        panel.querySelector('p').textContent='No se pudieron consultar tus métodos. Vuelve a abrir Seguridad.';
+    }
+}
+
 async function accountSecurity(message=''){
     const box=modal('Seguridad','<p>Consultando métodos de acceso…</p>');
     try{
         const status=await send('/auth/security');
+        const panel=document.querySelector('[data-security-panel]');
+        if(panel)paintSecurity(panel,status);
         const summary=box.querySelector('p');
         summary.className='modal-description';
         summary.textContent='Google '+(status.google?'vinculado':'sin vincular')+' · Contraseña '+(status.password?'activa':'sin configurar');
@@ -291,6 +315,22 @@ document.addEventListener('click',async event=>{
 });
 
 export async function invitationBoot(){
+    const welcome=sessionStorage.getItem('lc.welcome');
+    if(welcome){
+        sessionStorage.removeItem('lc.welcome');
+        const session=readSession();
+        if(session?.accessToken && welcome===JSON.stringify(session.user.id) && !location.hash){
+            const box=modal('¡Bienvenido a LegalCloud!',`
+                <p class="modal-description">Ya formas parte de ${esc(session.organization?.name || 'tu equipo')}.
+                Puedes iniciar sesión con tu correo y contraseña. Si prefieres, vincula Google ahora o más tarde desde Configuración → Seguridad.</p>
+                <div class="form-stack">
+                    <button class="button button-primary" data-link>Vincular Google</button>
+                    <button class="button button-quiet" data-later>Más tarde</button>
+                </div>`);
+            box.querySelector('[data-link]').onclick=()=>{box.close();accountSecurity();};
+            box.querySelector('[data-later]').onclick=()=>box.close();
+        }
+    }
     const params=new URLSearchParams(location.hash.slice(1));
     if(params.has('confirmarcorreo')){
         const key=params.get('confirmarcorreo');
@@ -333,7 +373,7 @@ export async function invitationBoot(){
     try{
         const data=await post('/auth/invitation',{invitation});
         p.textContent='Te invitan a '+data.company+' como '+roleLabel[data.role]+'. Correo invitado: '+data.email+'.';
-        if(data.google){
+        if(data.mode!=='new' && data.google){
             const google=actionForm(box,'','Aceptar con Google',async()=>{
                 const {user}=await signInWithGoogle();
                 enter(await googleSession({invitation,idToken:await user.getIdToken(true)}));
@@ -347,7 +387,9 @@ export async function invitationBoot(){
                 passwordField('password','Contraseña actual de LegalCloud')+(data.rotate?
                 '<p>Primer acceso verificado. Elige una clave personal distinta. Se cerrarán las demás sesiones.</p>'+newFields('newPassword'):'');
             actionForm(box,fields,create?'Crear cuenta y aceptar':'Iniciar sesión y aceptar',async values=>{
-                enter(await post('/auth/join',{...values,invitation,create}));
+                const session=await post('/auth/join',{...values,invitation,create});
+                if(create)sessionStorage.setItem('lc.welcome',JSON.stringify(session.user.id));
+                enter(session);
             });
             if(!create && !data.rotate){
                 const forgot=document.createElement('button');

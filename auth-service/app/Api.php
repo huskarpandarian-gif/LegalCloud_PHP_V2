@@ -67,7 +67,7 @@ if ($t==='auth' && $id==='invitation' && $m==='POST') {
     $a=accountByMail($preview['email']);
     return ['company'=>$preview['company'],'role'=>$preview['role'],'email'=>$preview['email'],
         'mode'=>!$a?'new':($a['password_hash']?'password':'google'),
-        'rotate'=>$a && needsRotation($a),'google'=>!$a || !!$a['google_uid']];
+        'rotate'=>$a && needsRotation($a),'google'=>(bool)($a['google_uid'] ?? false)];
 }
 if ($t==='auth' && $m==='POST') {
     if ($id==='forgot') return beginReset($email);

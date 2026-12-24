@@ -47,8 +47,9 @@ function joinCompany($key,$email,$google,$name) {
         $a=accountByMail($email,true);
         $pass=(string)request('password');
         if (!$a) {
-            abort_unless($google || request('create')===true,409,'Revisa el enlace y vuelve a intentarlo.');
-            $a=createIdentity($email,$name,$google,$pass);
+            abort_if($google !== null,409,'Crea tu contraseña personal y vincula Google desde Seguridad.');
+            abort_unless(request('create')===true,409,'Revisa el enlace y vuelve a intentarlo.');
+            $a=createIdentity($email,$name,null,$pass);
         } elseif ($google) {
             abort_unless($a['google_uid']===$google,409,'Usa tu contraseña de LegalCloud o vincula Google en Seguridad.');
         } else {

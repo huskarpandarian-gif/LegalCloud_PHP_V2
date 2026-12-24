@@ -114,7 +114,7 @@ Crea una aplicación web en [Firebase](https://console.firebase.google.com/), ac
 docker compose @lc up -d --build frontend auth-service
 ```
 
-Quien acepta con Google puede crear más adelante una contraseña de LegalCloud desde Seguridad. Quien se registra con contraseña puede vincular Google desde allí. La contraseña de Google se introduce exclusivamente en la página oficial de Google.
+Quien ya tiene una cuenta solo con Google puede crear más adelante una contraseña de LegalCloud desde Seguridad. Quien se registra con contraseña puede vincular Google desde allí. La contraseña de Google se introduce exclusivamente en la página oficial de Google.
 
 ### Invitaciones por correo
 

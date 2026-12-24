@@ -67,4 +67,4 @@ Comprueba los cinco servicios. Si tienes errores, revisa los registros con docke
 2. Sigue el enlace. Si A tiene contraseña, introduce su contraseña de LegalCloud. Si el correo todavía no estaba verificado, elige también una nueva contraseña personal diferente. Al confirmar se invalidan las demás sesiones. La contraseña de Gmail nunca se introduce en LegalCloud.
 3. Comprueba que entras como responsable en B. Pulsa la empresa en la barra lateral para volver a A como administrador. Verifica ambas listas de expedientes, documentos, conversaciones e invitaciones.
 4. Cierra sesión e inicia de nuevo con la contraseña vigente. Si hay más de una membresía activa, debe aparecer el selector. Suspender una membresía solo debe afectar a esa organización.
-5. Revisa las opciones de Google, verificación, contraseña y sesiones en Configuración → Contraseña → Seguridad. Usa correos distintos para la superadministración de plataforma y los usuarios de empresas.
+5. Revisa las opciones de Google, verificación, contraseña y sesiones en Configuración → Seguridad. Usa correos distintos para la superadministración de plataforma y los usuarios de empresas.
